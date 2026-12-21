@@ -1,0 +1,42 @@
+# Disposable store and HTTP probe. Only the image build needs internet access.
+services:
+  mariadb:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${SPIKE_DB_PASSWORD:?}
+      MARIADB_ROOT_PASSWORD: ${SPIKE_ROOT_PASSWORD:?}
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  receiver:
+    image: php:8.4-cli-bookworm
+    stop_signal: SIGINT
+    environment:
+      WEBHOOK_SECRET: ${SPIKE_WEBHOOK_SECRET:?}
+    volumes:
+      - ./receiver.php:/receiver.php:ro
+    command: ["php", "-S", "0.0.0.0:8080", "/receiver.php"]
+
+  store:
+    build: .
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      receiver:
+        condition: service_started
+    environment:
+      WORDPRESS_DB_HOST: mariadb
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${SPIKE_DB_PASSWORD:?}
+      WEBHOOK_SECRET: ${SPIKE_WEBHOOK_SECRET:?}
+
+networks:
+  default:
+    internal: true
