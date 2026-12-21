@@ -1,6 +1,7 @@
 parameters:
     level: 8
     paths:
+        - migrations
         - src
         - tests
     tmpDir: var/phpstan
