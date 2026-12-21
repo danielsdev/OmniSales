@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
+    <entity name="App\Sales\Infrastructure\Persistence\Doctrine\Record\PurchaseRecord" table="purchases">
+        <id name="id" type="bigint">
+            <generator strategy="IDENTITY"/>
+        </id>
+        <field name="reference" type="string" length="128"/>
+        <field name="customerId" column="customer_id" type="bigint"/>
+        <field name="totalAmount" column="total_amount" type="decimal" precision="19" scale="2"/>
+        <field name="discountAmount" column="discount_amount" type="decimal" precision="19" scale="2"/>
+        <field name="purchasedAt" column="purchased_at" type="datetimetz_immutable"/>
+        <field name="notes" type="string" length="2000" nullable="true"/>
+        <field name="source" type="string" length="32"/>
+    </entity>
+</doctrine-mapping>

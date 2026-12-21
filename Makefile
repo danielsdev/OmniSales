@@ -45,6 +45,7 @@ lint:
 	$(backend) sh -c 'find bin config migrations public src tests -type f \( -name "*.php" -o -path bin/console -o -path bin/phpunit \) -exec php -l {} +'
 	$(backend) php bin/console lint:yaml config
 	$(backend) php bin/console lint:container
+	$(backend) php bin/console doctrine:schema:validate --skip-sync
 
 analyse:
 	$(backend) vendor/bin/phpstan analyse --no-progress

@@ -8,3 +8,14 @@ services:
         exclude:
             - '../src/Kernel.php'
             - '../src/*/Domain/'
+            - '../src/Sales/Infrastructure/Persistence/Doctrine/Record/'
+            - '../src/Sales/Application/Command/ProcessPurchase/ProcessPurchaseCommand.php'
+            - '../src/Sales/Presentation/Http/Request/'
+
+    App\Sales\Application\Command\ProcessPurchase\ProcessPurchaseHandler:
+        tags: ['messenger.message_handler']
+
+    App\Sales\Application\Transaction: '@App\Sales\Infrastructure\Persistence\Doctrine\DoctrineTransaction'
+    App\Sales\Domain\Repository\PurchaseRepository: '@App\Sales\Infrastructure\Persistence\Doctrine\Repository\DoctrinePurchaseRepository'
+    App\Sales\Domain\Repository\CustomerRepository: '@App\Sales\Infrastructure\Persistence\Doctrine\Repository\DoctrineCustomerRepository'
+    App\Sales\Domain\Repository\ProductRepository: '@App\Sales\Infrastructure\Persistence\Doctrine\Repository\DoctrineProductRepository'
