@@ -1,3 +1,7 @@
+parameters:
+    env(WOOCOMMERCE_STORE_ID): local
+    env(WOOCOMMERCE_WEBHOOK_SECRET): ''
+
 services:
     _defaults:
         autowire: true
@@ -16,6 +20,14 @@ services:
 
     App\Sales\Application\Command\ProcessPurchase\ProcessPurchaseHandler:
         tags: ['messenger.message_handler']
+
+    App\Integration\WooCommerce\WooCommercePurchaseMapper:
+        arguments:
+            $storeId: '%env(WOOCOMMERCE_STORE_ID)%'
+
+    App\Integration\WooCommerce\WooCommerceWebhookController:
+        arguments:
+            $secret: '%env(WOOCOMMERCE_WEBHOOK_SECRET)%'
 
     App\Sales\Application\Transaction: '@App\Sales\Infrastructure\Persistence\Doctrine\DoctrineTransaction'
     App\Sales\Application\Query\PurchaseReader: '@App\Sales\Infrastructure\Persistence\Dbal\DbalPurchaseReader'

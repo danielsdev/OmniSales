@@ -37,6 +37,16 @@ final class MoneyTest extends TestCase
         self::assertSame('21474836.47', $cent->multiply(new Quantity(2147483647))->toDecimal());
     }
 
+    public function testUnitPriceMustReproduceTheSubtotalExactly(): void
+    {
+        $three = new Quantity(3);
+        self::assertSame('0.00', Money::fromDecimal('0')->exactUnitPrice($three)->toDecimal());
+        self::assertSame('33333333333333333.33', Money::fromDecimal(self::MAXIMUM)->exactUnitPrice($three)->toDecimal());
+
+        $this->expectException(DomainException::class);
+        Money::fromDecimal('10.00')->exactUnitPrice($three);
+    }
+
     #[DataProvider('invalidAmounts')]
     public function testRejectsInvalidAmountsWithoutRounding(string $amount): void
     {

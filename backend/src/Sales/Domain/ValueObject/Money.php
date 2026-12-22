@@ -44,6 +44,16 @@ final readonly class Money
         return new self(bcmul($this->amount, (string) $quantity->value, self::SCALE));
     }
 
+    public function exactUnitPrice(Quantity $quantity): self
+    {
+        $price = new self(bcdiv($this->amount, (string) $quantity->value, self::SCALE));
+        if (!$price->multiply($quantity)->equals($this)) {
+            throw new DomainException('The unit price must be exact to the cent.');
+        }
+
+        return $price;
+    }
+
     public function equals(self $other): bool
     {
         return $this->amount === $other->amount;

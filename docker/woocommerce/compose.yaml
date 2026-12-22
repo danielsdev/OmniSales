@@ -1,42 +1,35 @@
-# Disposable store and HTTP probe. Only the image build needs internet access.
+# Optional overlay for docker-compose.yml. Only the backend can reach both networks.
 services:
   mariadb:
     image: mariadb:11.4
+    networks: [woocommerce]
     environment:
       MARIADB_DATABASE: wordpress
       MARIADB_USER: wordpress
-      MARIADB_PASSWORD: ${SPIKE_DB_PASSWORD:?}
-      MARIADB_ROOT_PASSWORD: ${SPIKE_ROOT_PASSWORD:?}
-    tmpfs:
-      - /var/lib/mysql
+      MARIADB_PASSWORD: ${WOOCOMMERCE_DB_PASSWORD:?}
+      MARIADB_ROOT_PASSWORD: ${WOOCOMMERCE_ROOT_PASSWORD:?}
+    volumes:
+      - woocommerce_data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 2s
       timeout: 3s
       retries: 30
 
-  receiver:
-    image: php:8.4-cli-bookworm
-    stop_signal: SIGINT
-    environment:
-      WEBHOOK_SECRET: ${SPIKE_WEBHOOK_SECRET:?}
-    volumes:
-      - ./receiver.php:/receiver.php:ro
-    command: ["php", "-S", "0.0.0.0:8080", "/receiver.php"]
-
   store:
-    build: .
+    build: ./docker/woocommerce
+    networks: [woocommerce]
     depends_on:
       mariadb:
         condition: service_healthy
-      receiver:
+      backend:
         condition: service_started
     environment:
       WORDPRESS_DB_HOST: mariadb
       WORDPRESS_DB_USER: wordpress
-      WORDPRESS_DB_PASSWORD: ${SPIKE_DB_PASSWORD:?}
-      WEBHOOK_SECRET: ${SPIKE_WEBHOOK_SECRET:?}
+      WORDPRESS_DB_PASSWORD: ${WOOCOMMERCE_DB_PASSWORD:?}
+      WEBHOOK_SECRET: ${WOOCOMMERCE_WEBHOOK_SECRET:?}
+      STORE_ID: ${WOOCOMMERCE_STORE_ID:-local}
 
-networks:
-  default:
-    internal: true
+volumes:
+  woocommerce_data:

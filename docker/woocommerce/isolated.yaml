@@ -1,0 +1,14 @@
+# Run the same scenario without publishing ports or sharing the development cache.
+services:
+  backend:
+    ports: !reset []
+    stop_signal: SIGINT
+    environment:
+      APP_ENV: prod
+      APP_DEBUG: "0"
+    tmpfs:
+      - /app/var
+
+networks:
+  default:
+    internal: true

@@ -4,8 +4,10 @@ export LOCAL_GID := $(shell id -g)
 compose := docker compose
 backend := $(compose) exec -T backend
 frontend := $(compose) exec -T frontend
+store := $(compose) -f docker-compose.yml -f docker/woocommerce/compose.yaml
+isolated := $(store) -f docker/woocommerce/isolated.yaml -p "$$project"
 
-.PHONY: up down check migrate unit test lint analyse build spike
+.PHONY: up down check migrate unit test lint analyse build spike woocommerce
 
 up: .env
 	$(compose) build backend
@@ -17,9 +19,10 @@ up: .env
 
 .env:
 	@umask 077; set -e; \
-	password=$$(openssl rand -hex 24); secret=$$(openssl rand -hex 32); \
-	sed -e "s/^POSTGRES_PASSWORD=$$/POSTGRES_PASSWORD=$$password/" \
-	    -e "s/^APP_SECRET=$$/APP_SECRET=$$secret/" .env.example > .env
+	while IFS= read -r line; do \
+		case "$$line" in *_PASSWORD=|*_SECRET=) line="$$line$$(openssl rand -hex 32)" ;; esac; \
+		printf '%s\n' "$$line"; \
+	done < .env.example > .env
 
 down:
 	$(compose) down
@@ -40,6 +43,7 @@ test:
 
 lint:
 	$(compose) config --quiet
+	@for file in docker/woocommerce/*.php; do $(backend) php -l < "$$file" || exit 1; done
 	$(backend) composer validate --strict
 	$(backend) composer check-platform-reqs
 	$(backend) sh -c 'find bin config migrations public src tests -type f \( -name "*.php" -o -path bin/console -o -path bin/phpunit \) -exec php -l {} +'
@@ -53,11 +57,29 @@ analyse:
 build:
 	$(frontend) npm run build
 
-spike:
+backend/vendor/autoload.php: | .env
+	$(compose) run --rm --no-deps --build backend composer install --no-interaction --prefer-dist
+
+woocommerce: .env backend/vendor/autoload.php
 	@set -e; \
-	export SPIKE_DB_PASSWORD=$$(openssl rand -hex 24); \
-	export SPIKE_ROOT_PASSWORD=$$(openssl rand -hex 24); \
-	export SPIKE_WEBHOOK_SECRET=$$(openssl rand -hex 32); \
+	for key in WOOCOMMERCE_WEBHOOK_SECRET WOOCOMMERCE_DB_PASSWORD WOOCOMMERCE_ROOT_PASSWORD; do \
+		grep -q "^$$key=" .env || printf '\n%s=%s\n' "$$key" "$$(openssl rand -hex 32)" >> .env; \
+	done; \
+	trap '$(store) rm -fs -v mariadb' EXIT; \
+	$(store) up -d --wait backend mariadb; \
+	$(store) exec -T backend php bin/console doctrine:migrations:migrate --no-interaction; \
+	$(store) run --rm --no-deps --build store
+
+spike: .env backend/vendor/autoload.php
+	@set -e; \
+	export WOOCOMMERCE_DB_PASSWORD=$$(openssl rand -hex 32); \
+	export WOOCOMMERCE_ROOT_PASSWORD=$$(openssl rand -hex 32); \
+	export WOOCOMMERCE_WEBHOOK_SECRET=$$(openssl rand -hex 32); \
+	export WOOCOMMERCE_STORE_ID=local; \
+	export POSTGRES_PASSWORD=$$(openssl rand -hex 32); \
+	export APP_SECRET=$$(openssl rand -hex 32); \
 	project=arctron-spike-$$$$; \
-	trap '$(compose) -p "$$project" -f docker/woocommerce/compose.yaml down --volumes --rmi local' EXIT; \
-	$(compose) -p "$$project" -f docker/woocommerce/compose.yaml run --rm --build store
+	trap '$(isolated) down --volumes --rmi local' EXIT; \
+	$(isolated) up -d --build --wait backend mariadb; \
+	$(isolated) exec -T backend php bin/console doctrine:migrations:migrate --no-interaction; \
+	$(isolated) run --rm --no-deps --build store

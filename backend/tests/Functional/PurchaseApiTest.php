@@ -4,35 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-final class PurchaseApiTest extends KernelTestCase
+final class PurchaseApiTest extends PurchaseWriteTestCase
 {
-    private Connection $database;
-
-    protected function setUp(): void
-    {
-        self::bootKernel();
-        $connection = self::getContainer()->get(Connection::class);
-        self::assertInstanceOf(Connection::class, $connection);
-        self::assertStringEndsWith('_test', $connection->fetchOne('SELECT current_database()'));
-        $this->database = $connection;
-        $this->database->beginTransaction();
-    }
-
-    protected function tearDown(): void
-    {
-        if (isset($this->database) && $this->database->isTransactionActive()) {
-            $this->database->rollBack();
-        }
-
-        parent::tearDown();
-    }
-
     public function testCreatesOnceAndIgnoresDivergentReplays(): void
     {
         $payload = self::payload();
@@ -151,18 +128,6 @@ final class PurchaseApiTest extends KernelTestCase
 
         $this->database->executeStatement('DROP INDEX test_conflict');
         self::assertSame(201, $this->post(self::payload())->getStatusCode());
-    }
-
-    /** @return array<string, mixed> */
-    private function counts(): array
-    {
-        $counts = $this->database->fetchAssociative(
-            'SELECT (SELECT count(*) FROM purchases) AS purchases, (SELECT count(*) FROM purchase_items) AS items,
-                    (SELECT count(*) FROM customers) AS customers, (SELECT count(*) FROM products) AS products',
-        );
-        self::assertIsArray($counts);
-
-        return $counts;
     }
 
     /** @return array<string, mixed> */

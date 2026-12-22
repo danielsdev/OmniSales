@@ -1,10 +1,10 @@
 # Purchase Analytics
 
-Projeto local para o [desafio fullstack da Arctron](https://github.com/ArctronSoftware/vagas/blob/main/desafios/desenvolvedor-fullstack/README.md). O serviço Symfony registra compras no PostgreSQL, ignora referências repetidas e oferece consultas e indicadores. O dashboard ainda não está disponível.
+Projeto local para o [desafio fullstack da Arctron](https://github.com/ArctronSoftware/vagas/blob/main/desafios/desenvolvedor-fullstack/README.md). O serviço Symfony registra compras manuais e do [WooCommerce](#integrar-o-woocommerce) no PostgreSQL, ignora referências repetidas e oferece consultas e indicadores. O dashboard ainda não está disponível.
 
 ## Executar
 
-Use Docker com Compose v2 e BuildKit, GNU Make e OpenSSL. O primeiro uso precisa de internet para obter imagens e pacotes. Execute na raiz do repositório.
+Use Docker com Compose e BuildKit, GNU Make e OpenSSL. O teste isolado requer suporte a `!reset` no Compose, verificado na versão 5.5.0. O primeiro uso precisa de internet para obter imagens e pacotes. Execute na raiz do repositório.
 
 ```sh
 make up
@@ -13,7 +13,7 @@ make spike
 ```
 
 - `make up` gera o `.env` local a partir de [`.env.example`](.env.example) se ele ainda não existir, cria segredos aleatórios, instala as dependências dos lockfiles, inicia os serviços e aplica as migrations de desenvolvimento. Para aplicar migrations com os serviços ativos, use `make migrate`. PHP, Composer, PostgreSQL, Node e npm rodam nos contêineres.
-- A [página inicial do React](http://127.0.0.1:5173) indica o ambiente de desenvolvimento. A API Symfony escuta em `127.0.0.1:8000/api/v1`. A raiz `/` continua sem rota. A API local ainda não tem autenticação. Use somente dados fictícios.
+- A [página inicial do React](http://127.0.0.1:5173) indica o ambiente de desenvolvimento. A API Symfony escuta em `127.0.0.1:8000/api/v1`. A raiz `/` continua sem rota. A assinatura protege a ingestão do WooCommerce. As demais rotas locais ainda não têm autenticação. Use somente dados fictícios.
 - O PostgreSQL fica disponível somente na rede do Compose. O volume preserva os dados entre execuções de `make down` e `make up`. Guarde o `.env` local enquanto usar esse volume. O PostgreSQL lê as credenciais de inicialização na criação do volume.
 - Para trocar as portas antes de subir os serviços, rode `make .env` e ajuste `BACKEND_PORT` ou `FRONTEND_PORT` no arquivo gerado. Não compartilhe esse arquivo.
 - `make down` encerra o ambiente. Os servidores PHP e Vite são exclusivos para desenvolvimento local.
@@ -142,19 +142,62 @@ O PostgreSQL resolve colisões de cadastro com `ON CONFLICT DO NOTHING`. Uma con
 | Produto | Nome de 1 a 255 caracteres, com espaços internos condensados. A chave em minúsculas preserva acentos. Sem SKU, homônimos podem coincidir e renomeações podem criar outro produto. O contrato preserva a primeira grafia. |
 | Compra | Data convertida para UTC e armazenada em `TIMESTAMPTZ`. Observações opcionais com até 2.000 caracteres. A origem começa por letra minúscula e admite até 32 caracteres ASCII entre letras minúsculas, algarismos, hífen e sublinhado. O padrão é `manual`. |
 
-## Verificar o webhook do WooCommerce
+## Integrar o WooCommerce
 
-`make spike` funciona independentemente de `make up`. O comando cria um projeto Compose descartável com WordPress 7.2, WooCommerce 11.4.1, MariaDB 11.4 e um receptor de teste. A rede é interna, sem portas publicadas. O MariaDB pertence somente à loja. Ao terminar, o comando remove os contêineres, o armazenamento temporário e a rede do teste.
+### Criar um pedido e conferir o reenvio
 
-1. A [loja](docker/woocommerce/order.php) registra o [campo adicional de checkout](https://developer.woocommerce.com/docs/block-development/extensible-blocks/cart-and-checkout-blocks/additional-checkout-fields/) `arctron/cpf` no pedido e ativa o [webhook](https://developer.woocommerce.com/docs/apis/rest-api/v3/webhooks/) `order.created`. O ping de ativação é um formulário com `webhook_id`.
-2. O script cria um produto e um pedido real pelo PHP do WooCommerce, com dados fictícios. Para dispensar o cron, a loja entrega o evento no encerramento da execução. A configuração do teste libera apenas a URL interna do receptor para essa entrega.
-3. O [receptor](docker/woocommerce/receiver.php) confere a assinatura HMAC-SHA256 sobre o corpo original, o tópico, o status `processing`, a quantidade e o valor enviado em `meta_data` na chave `_wc_other/arctron/cpf`. A loja confere o ID devolvido. Nenhum corpo é registrado.
+`make woocommerce` cria um pedido real com dados fictícios e o mantém disponível na API de desenvolvimento. A [loja](docker/woocommerce/order.php) usa WordPress 7.2, WooCommerce 11.4.1 e MariaDB 11.4. A aplicação continua usando somente o PostgreSQL. O [Compose da loja](docker/woocommerce/compose.yaml) não publica portas e restringe a comunicação com o Symfony à rede interna do teste.
 
-Uma execução bem-sucedida imprime as duas linhas abaixo e termina com código zero.
+```sh
+make woocommerce
+```
+
+1. Na primeira execução, o comando instala a loja e configura o campo obrigatório de CPF no pedido. Se o `.env` local for de uma versão anterior, o comando acrescenta os segredos ausentes da integração sem substituir valores existentes.
+2. A loja ativa um webhook `order.created` da API v3. O WordPress permite a entrega privada especificamente em `http://backend:8000/api/v1/webhooks/woocommerce`. O ping de ativação recebe HTTP 204.
+3. A API PHP do WooCommerce salva um pedido `processing` com duas unidades de R$ 10,00 e uma linha com total líquido de R$ 18,50. O próprio WooCommerce calcula o desconto e entrega o evento no encerramento da execução, sem depender do cron.
+4. O script exige HTTP 201, reenvia o mesmo pedido com `WC_Webhook::deliver` e exige HTTP 200 com `duplicate`. Em seguida confere listagem, detalhe e resumo por referência. Qualquer divergência faz o comando falhar.
+
+Exemplo de uma execução bem-sucedida com o pedido 11
 
 ```text
 Activation ping accepted.
-WooCommerce 11.4.1 order.created verified (signature, status, quantity, CPF metadata).
+WooCommerce 11.4.1 order.created: HTTP 201 created.
+Redelivery: HTTP 200 duplicate.
+woocommerce:local:11 verified: 1 purchase, 2 units, BRL 20.00 gross, 1.50 discount, 18.50 net.
 ```
 
-O CPF fictício serve apenas para verificar o transporte do campo. A prova não exercita a interface de checkout, a validação dos dígitos, a entrega assíncrona, a ingestão pelo Symfony ou a deduplicação. A chave observada pertence a esta configuração da loja. A integração com a aplicação está prevista na Fase 5.
+Consulte a referência impressa pelo comando. O ID pode variar.
+
+```sh
+api=http://127.0.0.1:8000/api/v1
+ref=woocommerce:local:11
+curl -sS "$api/purchases?reference=$ref"
+curl -sS "$api/analytics/summary?reference=$ref"
+curl -sS "$api/analytics/customers?reference=$ref"
+curl -sS "$api/analytics/products?reference=$ref"
+```
+
+Cada nova execução de `make woocommerce` cria **outro pedido** e já testa o reenvio dele. O webhook temporário e os contêineres da loja são removidos ao final. O volume `woocommerce_data` preserva os IDs da loja, e `postgres_data` preserva as compras. Mantenha o `.env` e os volumes juntos. Se criar uma loja independente com IDs reiniciados e mantiver as compras anteriores, escolha outro identificador de loja.
+
+Para testar sem inserir compras no banco local, use `make spike`. Ele executa o mesmo fluxo em um [projeto descartável](docker/woocommerce/isolated.yaml) com Symfony, migrations e os dois bancos em redes internas, sem portas publicadas. Ao terminar, remove o projeto e seus volumes. Ambos os comandos instalam as dependências PHP se o autoloader estiver ausente. A demonstração cobre o fluxo síncrono via API PHP da loja. O checkout visual, a entrega assíncrona e a exibição no dashboard ficam fora deste teste.
+
+### Contrato do webhook
+
+Para configurar uma loja de teste própria em rede privada, use uma instalação da API por loja. Defina `WOOCOMMERCE_STORE_ID` e `WOOCOMMERCE_WEBHOOK_SECRET` no `.env` da raiz e recrie o backend com `make up`. Use um segredo aleatório e exclusivo. O identificador padrão é `local`, com 1 a 64 caracteres entre letras minúsculas ASCII, dígitos, hífen e sublinhado.
+
+- Registre o [campo de checkout](https://developer.woocommerce.com/docs/block-development/extensible-blocks/cart-and-checkout-blocks/additional-checkout-fields/) `arctron/cpf` na localização `order`, conforme o exemplo da loja. O pedido precisa trazer exatamente uma entrada `_wc_other/arctron/cpf` em `meta_data`.
+- Em [WooCommerce → Configurações → Avançado → Webhooks](https://woocommerce.com/document/webhooks/), crie dois webhooks ativos para pedido criado e pedido atualizado. Selecione a API v3, informe o mesmo segredo nos dois e configure uma URL acessível à loja com o caminho `/api/v1/webhooks/woocommerce`. Use somente dados fictícios e mantenha a API de desenvolvimento fora da internet.
+- O [controller](backend/src/Integration/WooCommerce/WooCommerceWebhookController.php) valida o [HMAC-SHA256 em Base64](https://developer.woocommerce.com/docs/apis/rest-api/v3/webhooks/) de `X-WC-Webhook-Signature` sobre os bytes originais com `hash_equals` antes de interpretar o JSON. Somente o formulário de ativação `webhook_id=<inteiro positivo>` dispensa assinatura e nunca dispara uma compra.
+- O [mapper](backend/src/Integration/WooCommerce/WooCommercePurchaseMapper.php) lê o [pedido v3](https://developer.woocommerce.com/docs/apis/rest-api/v3/orders/), usa o ID interno na referência `woocommerce:<loja>:<id>`, converte `date_created_gmt` em UTC e lê nome e e-mail de `billing`, CPF dos metadados e observações de `customer_note`. A origem é `woocommerce`.
+- O preço unitário bruto é `line_items[].subtotal / quantity`. A divisão deve ser exata em centavos. O preço líquido da linha já pode incluir desconto. O domínio subtrai `discount_total` uma vez e compara o resultado com `total`. Aceitamos BRL, frete e tributos zerados, sem taxas adicionais ou reembolsos. Valores monetários chegam como texto decimal.
+- Os tópicos aceitos são `order.created` e `order.updated`. Pedidos em `processing` ou `completed` seguem pelo mesmo comando, transação e restrição de unicidade da compra manual. Um pedido pendente pode entrar por atualização. A primeira versão aceita permanece imutável, inclusive após mudanças de status e cancelamentos.
+
+| HTTP | Resultado |
+| --- | --- |
+| 201 | `created` para a primeira versão aceita |
+| 200 | `duplicate` para referência já gravada após o mapeamento ou `ignored` para status inelegível |
+| 204 | Ping de ativação sem gravação |
+| 400 / 415 | JSON malformado ou tipo de conteúdo incompatível |
+| 401 | Assinatura ausente ou inválida |
+| 422 | Tópico, dados ou condições comerciais incompatíveis |
+| 500 / 503 | Falha interna de processamento ou segredo ausente |

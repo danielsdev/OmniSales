@@ -1,0 +1,26 @@
+{
+    "id": 42,
+    "number": "Store-0042",
+    "status": "processing",
+    "date_created_gmt": "2026-12-21T21:45:00",
+    "currency": "BRL",
+    "total": "18.50",
+    "discount_total": "1.50",
+    "shipping_total": "0.00",
+    "total_tax": "0.00",
+    "fee_lines": [],
+    "refunds": [],
+    "billing": {
+        "first_name": "Test",
+        "last_name": "Customer",
+        "email": "test@example.invalid"
+    },
+    "meta_data": [
+        {"key": "another_field", "value": true},
+        {"key": "_wc_other/arctron/cpf", "value": "012.345.678-90"}
+    ],
+    "customer_note": "Store pickup",
+    "line_items": [
+        {"name": "Notebook", "quantity": 2, "subtotal": "20.00", "total": "18.50", "price": 9.25}
+    ]
+}
