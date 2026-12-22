@@ -1,6 +1,6 @@
 # Purchase Analytics
 
-Projeto local para o [desafio fullstack da Arctron](https://github.com/ArctronSoftware/vagas/blob/main/desafios/desenvolvedor-fullstack/README.md). O serviço Symfony registra compras manuais e do [WooCommerce](#integrar-o-woocommerce) no PostgreSQL, ignora referências repetidas e oferece consultas e indicadores. O dashboard ainda não está disponível.
+Projeto local para o [desafio fullstack da Arctron](https://github.com/ArctronSoftware/vagas/blob/main/desafios/desenvolvedor-fullstack/README.md). O serviço Symfony registra compras manuais e do [WooCommerce](#integrar-o-woocommerce) no PostgreSQL, ignora referências repetidas e oferece consultas e indicadores ao [dashboard React](#explorar-o-dashboard).
 
 ## Executar
 
@@ -13,10 +13,27 @@ make spike
 ```
 
 - `make up` gera o `.env` local a partir de [`.env.example`](.env.example) se ele ainda não existir, cria segredos aleatórios, instala as dependências dos lockfiles, inicia os serviços e aplica as migrations de desenvolvimento. Para aplicar migrations com os serviços ativos, use `make migrate`. PHP, Composer, PostgreSQL, Node e npm rodam nos contêineres.
-- A [página inicial do React](http://127.0.0.1:5173) indica o ambiente de desenvolvimento. A API Symfony escuta em `127.0.0.1:8000/api/v1`. A raiz `/` continua sem rota. A assinatura protege a ingestão do WooCommerce. As demais rotas locais ainda não têm autenticação. Use somente dados fictícios.
+- Abra o [dashboard](http://127.0.0.1:5173). A API Symfony escuta em `127.0.0.1:8000/api/v1`. A raiz `/` do backend continua sem rota. A assinatura protege a ingestão do WooCommerce. As demais rotas locais ainda não têm autenticação. Use somente dados fictícios.
 - O PostgreSQL fica disponível somente na rede do Compose. O volume preserva os dados entre execuções de `make down` e `make up`. Guarde o `.env` local enquanto usar esse volume. O PostgreSQL lê as credenciais de inicialização na criação do volume.
 - Para trocar as portas antes de subir os serviços, rode `make .env` e ajuste `BACKEND_PORT` ou `FRONTEND_PORT` no arquivo gerado. Não compartilhe esse arquivo.
 - `make down` encerra o ambiente. Os servidores PHP e Vite são exclusivos para desenvolvimento local.
+
+## Explorar o dashboard
+
+Uma instalação nova começa sem compras. Com os serviços ativos, execute `make woocommerce` para receber um pedido da loja e conferir a referência impressa na tela de compras. Para exercitar os rankings e a paginação, `make demo` envia [24 compras fictícias](frontend/tests/demo.mjs) pela API. Essa carga é opcional, grava no banco de desenvolvimento e mantém a primeira versão de cada referência `DEMO-1025` a `DEMO-1048`. Repetir o comando preserva as compras e datas originais.
+
+| Tela | Como usar |
+| --- | --- |
+| [Visão geral](http://127.0.0.1:5173/#visao-geral) | Confira os totais e médias, a participação dos produtos no valor bruto, os cinco principais clientes por valor líquido e as cinco compras mais recentes. Com mais de cinco produtos, a legenda agrupa os que vêm após o quarto em “Outros”. |
+| [Compras](http://127.0.0.1:5173/#compras) | Busque por nome do cliente, ordene por referência, data, desconto ou total e escolha a quantidade por página. Selecione uma compra para ver a origem, os itens, os valores e as observações. “Mostrar dados” revela o CPF e o e-mail. Escape fecha o painel. |
+| [Clientes](http://127.0.0.1:5173/#clientes) | Compare quantidade, total líquido e média por compra de cada cliente. |
+| [Produtos](http://127.0.0.1:5173/#produtos) | Compare compras distintas, unidades, valor bruto e média por compra de cada produto. |
+
+**Filtros** combina referência exata, nome, e-mail, CPF, período e limites de valor líquido. Informe valores como `1.499,90` ou `1499.90`. Os dias seguem UTC e incluem as duas datas. A busca por nome aguarda 350 ms depois da digitação. Os filtros valem para todas as telas, ficam em memória e são descartados ao recarregar a página. A preferência de tema fica no navegador.
+
+O [frontend](frontend/src/App.tsx) usa React, TypeScript, Tailwind CSS, ícones Lucide e fonte Inter local. O TanStack Query cancela consultas obsoletas e atualiza as telas abertas a cada 60 segundos em primeiro plano. Use **Atualizar** para consultar imediatamente. A paginação e a ordenação de compras ficam no servidor. Os valores monetários chegam em texto e os cálculos em centavos usam `BigInt`. O gráfico em SVG usa as proporções dos totais por produto.
+
+O Vite encaminha `/api/v1/` para o backend pela rede do Compose. A aplicação remove a consulta da mensagem de erro do proxy local. Os filtros ainda trafegam na URL das requisições HTTP. Para servir o build, encaminhe esse caminho na mesma origem e proteja o acesso à API antes de qualquer exposição pública. A ocultação visual dos dados no detalhe não controla permissões.
 
 ## Registrar uma compra
 
@@ -112,8 +129,10 @@ Com os serviços ativos, `make check` executa os quatro alvos abaixo. Use `make 
 | --- | --- |
 | `make lint` | Configuração Compose, manifesto e requisitos do Composer, sintaxe PHP, YAML, container Symfony e mapeamentos XML do Doctrine |
 | `make analyse` | PHPStan nível 8 no código, nos testes e nas migrations |
-| `make test` | Consulta via DBAL no banco de desenvolvimento, criação e migração do banco com sufixo `_test`, testes unitários e de integração no PostgreSQL real |
+| `make test` | Consulta via DBAL no banco de desenvolvimento, criação e migração do banco com sufixo `_test`, PHPUnit com PostgreSQL real e testes do frontend no Node |
 | `make build` | TypeScript em modo estrito e build do Vite em `frontend/dist` |
+
+Para testar apenas o frontend, use `docker compose exec -T frontend npm test`. O executor do Node cobre [formatação, filtros e gráfico](frontend/tests/dashboard.test.mjs) e [renderização de componentes](frontend/tests/views.test.mjs). Para conferir a navegação, use `make demo`, busque `DEMO-1048` por referência e verifique uma única compra de R$ 1.499,00. Limpe os filtros e avance para a segunda página de compras.
 
 Para repetir apenas as disputas de escrita, execute `docker compose exec -T backend php bin/phpunit tests/Functional/ConcurrentPurchaseTest.php` após `make test`. Cada cenário usa um esquema temporário no banco de teste. O processo principal só confirma a transação depois de verificar no PostgreSQL que outro processo PHP está esperando pelo bloqueio. O teste de falha em uma linha da compra provoca intencionalmente um erro 500 e uma mensagem genérica no log.
 

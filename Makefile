@@ -7,7 +7,7 @@ frontend := $(compose) exec -T frontend
 store := $(compose) -f docker-compose.yml -f docker/woocommerce/compose.yaml
 isolated := $(store) -f docker/woocommerce/isolated.yaml -p "$$project"
 
-.PHONY: up down check migrate unit test lint analyse build spike woocommerce
+.PHONY: up down check migrate unit test lint analyse build spike woocommerce demo
 
 up: .env
 	$(compose) build backend
@@ -40,6 +40,7 @@ test:
 	$(backend) php bin/console doctrine:database:create --env=test --if-not-exists
 	$(backend) php bin/console doctrine:migrations:migrate --env=test --no-interaction
 	$(backend) php bin/phpunit
+	$(frontend) npm test
 
 lint:
 	$(compose) config --quiet
@@ -56,6 +57,9 @@ analyse:
 
 build:
 	$(frontend) npm run build
+
+demo:
+	$(frontend) node tests/demo.mjs
 
 backend/vendor/autoload.php: | .env
 	$(compose) run --rm --no-deps --build backend composer install --no-interaction --prefer-dist
