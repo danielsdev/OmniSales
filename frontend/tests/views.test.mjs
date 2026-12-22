@@ -22,6 +22,14 @@ function render(view, props, key, data) {
   return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(view, props)))
 }
 
+test('keeps purchase screens unmounted until the operator signs in', async () => {
+  const { Access } = await server.ssrLoadModule('/src/Access.tsx')
+  const html = render(Access, {})
+  assert.match(html, /type="password"/)
+  assert.match(html, /Entrar/)
+  assert.doesNotMatch(html, /Compras recentes|Detalhes da compra|<table/)
+})
+
 const options = { page: 1, per_page: 10, sort: '-purchased_at' }
 const empty = { data: [], meta: { page: 1, per_page: 10, total: 0, total_pages: 0 } }
 

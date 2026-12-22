@@ -245,7 +245,8 @@ final class PurchaseReadTest extends KernelTestCase
             'notes' => 'Test note',
         ];
         $response = $this->app->handle(Request::create(
-            '/api/v1/purchases', 'POST', server: ['CONTENT_TYPE' => 'application/json'],
+            '/api/v1/purchases', 'POST',
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$_ENV['API_WRITE_TOKEN']],
             content: json_encode($payload, JSON_THROW_ON_ERROR),
         ));
         self::assertSame(201, $response->getStatusCode());
@@ -257,7 +258,9 @@ final class PurchaseReadTest extends KernelTestCase
      */
     private function get(string $path, array $query = [], int $status = 200): array
     {
-        $response = $this->app->handle(Request::create('/api/v1/'.$path, 'GET', $query));
+        $response = $this->app->handle(Request::create('/api/v1/'.$path, 'GET', $query, server: [
+            'HTTP_AUTHORIZATION' => 'Bearer '.$_ENV['API_READ_TOKEN'],
+        ]));
         self::assertSame($status, $response->getStatusCode());
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
 

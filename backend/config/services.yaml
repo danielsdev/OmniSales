@@ -1,4 +1,6 @@
 parameters:
+    env(API_READ_TOKEN): ''
+    env(API_WRITE_TOKEN): ''
     env(WOOCOMMERCE_STORE_ID): local
     env(WOOCOMMERCE_WEBHOOK_SECRET): ''
 
@@ -20,6 +22,11 @@ services:
 
     App\Sales\Application\Command\ProcessPurchase\ProcessPurchaseHandler:
         tags: ['messenger.message_handler']
+
+    App\Shared\Presentation\Http\ApiAccessListener:
+        arguments:
+            $readToken: '%env(API_READ_TOKEN)%'
+            $writeToken: '%env(API_WRITE_TOKEN)%'
 
     App\Integration\WooCommerce\WooCommercePurchaseMapper:
         arguments:

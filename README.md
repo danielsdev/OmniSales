@@ -13,10 +13,27 @@ make spike
 ```
 
 - `make up` gera o `.env` local a partir de [`.env.example`](.env.example) se ele ainda não existir, cria segredos aleatórios, instala as dependências dos lockfiles, inicia os serviços e aplica as migrations de desenvolvimento. Para aplicar migrations com os serviços ativos, use `make migrate`. PHP, Composer, PostgreSQL, Node e npm rodam nos contêineres.
-- Abra o [dashboard](http://127.0.0.1:5173). A API Symfony escuta em `127.0.0.1:8000/api/v1`. A raiz `/` do backend continua sem rota. A assinatura protege a ingestão do WooCommerce. As demais rotas locais ainda não têm autenticação. Use somente dados fictícios.
+- Abra o [dashboard](http://127.0.0.1:5173). Copie apenas o valor de `API_READ_TOKEN` do arquivo `.env` da raiz para o campo **Chave de leitura** e selecione **Entrar**. Use somente dados fictícios.
 - O PostgreSQL fica disponível somente na rede do Compose. O volume preserva os dados entre execuções de `make down` e `make up`. Guarde o `.env` local enquanto usar esse volume. O PostgreSQL lê as credenciais de inicialização na criação do volume.
 - Para trocar as portas antes de subir os serviços, rode `make .env` e ajuste `BACKEND_PORT` ou `FRONTEND_PORT` no arquivo gerado. Não compartilhe esse arquivo.
 - `make down` encerra o ambiente. Os servidores PHP e Vite são exclusivos para desenvolvimento local.
+
+## Acesso e saúde do serviço
+
+A API responde em `http://127.0.0.1:8000/api/v1`. Consulte o [contrato OpenAPI 3.0.3](backend/openapi.yaml) para os esquemas e respostas. A raiz do backend não tem rota.
+
+| Operação | Credencial |
+| --- | --- |
+| Listagem, detalhes e indicadores | `Authorization: Bearer <API_READ_TOKEN>` |
+| Registro manual de compra | `Authorization: Bearer <API_WRITE_TOKEN>` |
+| Webhook de pedido | Assinatura com `WOOCOMMERCE_WEBHOOK_SECRET` |
+| [GET /health](http://127.0.0.1:8000/health) | Público. HTTP 200 com `ok` se o PostgreSQL responder a `SELECT 1`, ou 503 com `unavailable` caso contrário. A sonda não verifica migrations. |
+
+As chaves de leitura e escrita são independentes, cada uma com 64 caracteres hexadecimais. `make up` acrescenta as chaves ausentes em instalações antigas. A API recusa credenciais ausentes ou inválidas com 401 e permissões incorretas com 403. Chaves iguais ou mal configuradas deixam as rotas privadas indisponíveis com 503. Para rotacionar uma chave, substitua seu valor no `.env` por outro gerado com `openssl rand -hex 32` e recrie o backend com `make up`.
+
+O painel valida o acesso na API e mantém a chave de leitura somente em memória. **Sair** limpa o cache de consultas. Recarregar a página exige nova entrada. Nenhuma chave entra no build do navegador. A loja descartável recebe a chave de leitura apenas para conferir os resultados. O comando de demonstração recebe a chave de escrita pela entrada padrão.
+
+Os exemplos de terminal usam Bash ou Zsh, executados na raiz, e curl com suporte a cabeçalhos em arquivo. Desative o rastreamento do shell ao lidar com segredos. Não use a chave na URL.
 
 ## Explorar o dashboard
 
@@ -41,6 +58,7 @@ Execute o exemplo duas vezes com os serviços ativos. Na primeira execução a A
 
 ```sh
 curl -i http://127.0.0.1:8000/api/v1/purchases \
+  -H @<(sed -n 's/^API_WRITE_TOKEN=/Authorization: Bearer /p' .env) \
   -H 'Content-Type: application/json' --data-binary @- <<'JSON'
 {
   "reference": "example-001",
@@ -78,13 +96,16 @@ Os erros seguem o formato `{"error":{"code":"invalid_purchase","message":"Invali
 Depois de registrar o exemplo, execute as consultas abaixo. Para o detalhe, use o `id` devolvido na listagem.
 
 ```sh
-api=http://127.0.0.1:8000/api/v1
-curl -sS "$api/purchases?reference=example-001"
-curl -sS "$api/purchases?date_from=2026-12-01&date_to=2026-12-31&min_amount=10&max_amount=20&page=1&per_page=10&sort=-total_amount"
-curl -sS "$api/purchases/1"
-curl -sS "$api/analytics/summary?reference=example-001"
-curl -sS "$api/analytics/customers?date_from=2026-12-01"
-curl -sS "$api/analytics/products?date_from=2026-12-01"
+read_purchases() {
+  curl -sS -H @<(sed -n 's/^API_READ_TOKEN=/Authorization: Bearer /p' .env) \
+    "http://127.0.0.1:8000/api/v1/$1"
+}
+read_purchases 'purchases?reference=example-001'
+read_purchases 'purchases?date_from=2026-12-01&date_to=2026-12-31&min_amount=10&max_amount=20&page=1&per_page=10&sort=-total_amount'
+read_purchases 'purchases/1'
+read_purchases 'analytics/summary?reference=example-001'
+read_purchases 'analytics/customers?date_from=2026-12-01'
+read_purchases 'analytics/products?date_from=2026-12-01'
 ```
 
 `GET /purchases` retorna `data` com uma linha por compra e `meta` com `page`, `per_page`, `total` e `total_pages`. Uma página além do fim mantém a contagem e devolve uma lista vazia. O padrão é a primeira página com 20 compras. Use `page` de 1 a 2.147.483.647 e `per_page` de 1 a 100. O parâmetro `sort` aceita `purchased_at`, `total_amount`, `discount_amount` ou `reference`. O prefixo `-` inverte a ordem. O padrão é `-purchased_at`, com desempate por ID na mesma direção.
@@ -122,6 +143,8 @@ As consultas usam DBAL e projeções SQL. No resumo, os valores das compras e os
 Os agrupamentos retornam todos os grupos que atendem aos filtros, em ordem decrescente de total e crescente de ID no empate. Cada grupo inclui ID, nome e `purchase_count`. Produtos também incluem `units_sold`. Com apenas a compra `example-001`, o resumo mostra uma compra, líquido de `18.50`, desconto de `1.50`, bruto de `20.00` e preço unitário médio de `10.00`.
 
 ## Verificar a aplicação
+
+O [workflow de CI](.github/workflows/ci.yml) usa os mesmos comandos Docker do ambiente local em pushes e pull requests. Ele também verifica a sonda, a carga de demonstração autenticada, o webhook real e as auditorias do Composer e npm. O [teste de contrato](backend/tests/Functional/OpenApiTest.php) compara rotas, métodos e esquemas de acesso com o OpenAPI. O [teste de arquitetura](backend/tests/Unit/ArchitectureTest.php) restringe referências a namespaces externos nas camadas internas.
 
 Com os serviços ativos, `make check` executa os quatro alvos abaixo. Use `make unit` para rodar somente as invariantes em PHP, com o autoloader do Composer, sem carregar o kernel do Symfony nem acessar o banco.
 
@@ -185,15 +208,14 @@ Redelivery: HTTP 200 duplicate.
 woocommerce:local:11 verified: 1 purchase, 2 units, BRL 20.00 gross, 1.50 discount, 18.50 net.
 ```
 
-Consulte a referência impressa pelo comando. O ID pode variar.
+Consulte a referência impressa pelo comando com a função `read_purchases` da seção [Consultar compras](#consultar-compras). O ID pode variar.
 
 ```sh
-api=http://127.0.0.1:8000/api/v1
 ref=woocommerce:local:11
-curl -sS "$api/purchases?reference=$ref"
-curl -sS "$api/analytics/summary?reference=$ref"
-curl -sS "$api/analytics/customers?reference=$ref"
-curl -sS "$api/analytics/products?reference=$ref"
+read_purchases "purchases?reference=$ref"
+read_purchases "analytics/summary?reference=$ref"
+read_purchases "analytics/customers?reference=$ref"
+read_purchases "analytics/products?reference=$ref"
 ```
 
 Cada nova execução de `make woocommerce` cria **outro pedido** e já testa o reenvio dele. O webhook temporário e os contêineres da loja são removidos ao final. O volume `woocommerce_data` preserva os IDs da loja, e `postgres_data` preserva as compras. Mantenha o `.env` e os volumes juntos. Se criar uma loja independente com IDs reiniciados e mantiver as compras anteriores, escolha outro identificador de loja.
@@ -220,3 +242,9 @@ Para configurar uma loja de teste própria em rede privada, use uma instalação
 | 401 | Assinatura ausente ou inválida |
 | 422 | Tópico, dados ou condições comerciais incompatíveis |
 | 500 / 503 | Falha interna de processamento ou segredo ausente |
+
+## Condições para produção
+
+O Compose atende ao desenvolvimento local. As chaves estáticas identificam permissões e não distinguem operadores. Antes de expor o serviço, use HTTPS, um servidor de aplicação adequado, build estático do frontend, identidade individual, credenciais com expiração e revogação, gestão de segredos e limitação de requisições. Configure backups e restauração testada, monitoramento, políticas de retenção e acesso aos dados pessoais.
+
+Restrinja a origem de acesso e omita query strings, cabeçalhos de autorização, assinaturas e corpos nos logs do servidor, proxy e loja. Os filtros por CPF e e-mail usam parâmetros HTTP. A validação local não cobre serviços intermediários externos. Referências de segurança da OWASP sobre [proteção de APIs](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html) e [armazenamento no navegador](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html).

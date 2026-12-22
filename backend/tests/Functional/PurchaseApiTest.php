@@ -155,7 +155,10 @@ final class PurchaseApiTest extends PurchaseWriteTestCase
 
     private function request(string $body, string $contentType = 'application/json'): Response
     {
-        $request = Request::create('/api/v1/purchases', 'POST', server: ['CONTENT_TYPE' => $contentType], content: $body);
+        $request = Request::create('/api/v1/purchases', 'POST', server: [
+            'CONTENT_TYPE' => $contentType,
+            'HTTP_AUTHORIZATION' => 'Bearer '.$_ENV['API_WRITE_TOKEN'],
+        ], content: $body);
 
         self::assertNotNull(self::$kernel);
 

@@ -66,7 +66,7 @@ final class ConcurrentPurchaseTest extends KernelTestCase
         $request = Request::create(
             '/api/v1/purchases',
             'POST',
-            server: ['CONTENT_TYPE' => 'application/json'],
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$_ENV['API_WRITE_TOKEN']],
             content: $this->payload('first', '01234567890', 'Original', '10.00'),
         );
         self::assertNotNull(self::$kernel);

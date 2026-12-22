@@ -1,0 +1,32 @@
+name: Quality checks
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install locked dependencies and migrate PostgreSQL
+        run: make up
+      - name: Lint, analyse, test and build
+        run: make check
+      - name: Check local health and authenticated demo
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8000/health
+          make demo
+      - name: Verify signed WooCommerce delivery and redelivery
+        run: make spike
+      - name: Audit application dependencies
+        run: |
+          docker compose exec -T backend composer audit --locked --no-interaction
+          docker compose exec -T frontend npm audit
+      - name: Remove ephemeral services
+        if: always()
+        run: docker compose down --volumes --remove-orphans

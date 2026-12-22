@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useIsFetching, useQueryClient } from '@tanstack/react-query'
-import { LayoutDashboard, Moon, Package, RefreshCw, ShoppingBag, Sun, UsersRound } from 'lucide-react'
+import { LayoutDashboard, LogOut, Moon, Package, RefreshCw, ShoppingBag, Sun, UsersRound } from 'lucide-react'
 import { FilterBar } from './components/Filters'
 import { Overview } from './features/Overview'
 import { Purchases } from './features/Purchases'
@@ -18,7 +18,7 @@ function currentPage() {
   return pages.find(page => page.hash === window.location.hash) ?? pages[0]
 }
 
-function Navigation({ active }: { active: string }) {
+function Navigation({ active, logout }: { active: string; logout: () => void }) {
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark')
   const client = useQueryClient()
   const fetching = useIsFetching() > 0
@@ -48,13 +48,14 @@ function Navigation({ active }: { active: string }) {
             title={dark ? 'Tema claro' : 'Tema escuro'} onClick={() => setDark(!dark)}>
             {dark ? <Sun /> : <Moon />}
           </button>
+          <button className="icon-button" aria-label="Sair" title="Sair" onClick={logout}><LogOut /></button>
         </div>
       </div>
     </header>
   )
 }
 
-export function App() {
+export function App({ logout }: { logout: () => void }) {
   const [page, setPage] = useState(currentPage)
   const [filters, apply] = useState<Filters>({})
 
@@ -73,7 +74,7 @@ export function App() {
 
   return (
     <>
-      <Navigation active={page.hash} />
+      <Navigation active={page.hash} logout={logout} />
       <main className="container-main">
         <FilterBar title={page.title} filters={filters} apply={apply} />
         {page.hash === '#visao-geral' && <Overview filters={filters} />}

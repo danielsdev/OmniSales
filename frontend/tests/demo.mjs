@@ -1,4 +1,9 @@
 // Explicit, repeatable development dataset. The purchase API keeps the first accepted version.
+import { readFileSync } from 'node:fs'
+
+const token = readFileSync(0, 'utf8').trim()
+if (!token) throw new Error('Missing API write token.')
+
 const customers = ['Marina Costa', 'Rafael Martins', 'Beatriz Lima', 'Diego Santos', 'Camila Rocha', 'Pedro Silva']
 const products = [
   ['Monitor 27"', 149900], ['Teclado mecânico', 45900], ['Headset sem fio', 59900],
@@ -31,7 +36,8 @@ for (let i = 0; i < 24; i++) {
   date.setUTCHours(10 + i % 10, (i * 19 + 12) % 60, 0, 0)
   const response = await fetch('http://backend:8000/api/v1/purchases', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    redirect: 'error',
     body: JSON.stringify({
       reference: 'DEMO-' + (1048 - i),
       customer: { name: customers[buyer], email: 'customer' + buyer + '@example.invalid', cpf: sampleCpf(buyer) },

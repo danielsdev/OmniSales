@@ -35,30 +35,32 @@ export type PurchaseDetails = Purchase & {
   source: string
 }
 
-async function get<T>(path: string, signal: AbortSignal): Promise<T> {
+async function get<T>(path: string, token: string, signal: AbortSignal): Promise<T> {
   const response = await fetch('/api/v1/' + path, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
+    redirect: 'error',
     cache: 'no-store',
   })
+  if (response.status === 401 || response.status === 403) throw new Error('unauthorized')
   if (response.status === 422) throw new Error('invalid_query')
   if (response.status === 404) throw new Error('purchase_not_found')
   if (!response.ok) throw new Error('request_failed')
   return response.json()
 }
 
-export function listPurchases(filters: Filters, pagination: Pagination, signal: AbortSignal) {
-  return get<PurchaseList>('purchases' + queryString(filters, pagination), signal)
+export function listPurchases(filters: Filters, pagination: Pagination, token: string, signal: AbortSignal) {
+  return get<PurchaseList>('purchases' + queryString(filters, pagination), token, signal)
 }
 
-export async function getPurchase(id: number, signal: AbortSignal) {
-  const result = await get<{ data: PurchaseDetails }>('purchases/' + id, signal)
+export async function getPurchase(id: number, token: string, signal: AbortSignal) {
+  const result = await get<{ data: PurchaseDetails }>('purchases/' + id, token, signal)
   return result.data
 }
 
 type Analytics = { summary: Summary; customers: Customer[]; products: Product[] }
 
-export async function getAnalytics<K extends keyof Analytics>(view: K, filters: Filters, signal: AbortSignal) {
-  const result = await get<{ data: Analytics[K] }>('analytics/' + view + queryString(filters), signal)
+export async function getAnalytics<K extends keyof Analytics>(view: K, filters: Filters, token: string, signal: AbortSignal) {
+  const result = await get<{ data: Analytics[K] }>('analytics/' + view + queryString(filters), token, signal)
   return result.data
 }

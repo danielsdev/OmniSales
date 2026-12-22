@@ -24,6 +24,9 @@ services:
     environment:
       HOME: /tmp
       APP_SECRET: ${APP_SECRET:?Missing APP_SECRET}
+      APP_DEBUG: "0"
+      API_READ_TOKEN: ${API_READ_TOKEN:-}
+      API_WRITE_TOKEN: ${API_WRITE_TOKEN:-}
       WOOCOMMERCE_STORE_ID: ${WOOCOMMERCE_STORE_ID:-local}
       WOOCOMMERCE_WEBHOOK_SECRET: ${WOOCOMMERCE_WEBHOOK_SECRET:-}
       DEFAULT_URI: http://localhost:${BACKEND_PORT:-8000}
@@ -36,6 +39,12 @@ services:
     networks: [default, woocommerce]
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/health') === false ? 1 : 0);"]
+      interval: 10s
+      timeout: 4s
+      start_period: 15s
+      retries: 4
 
   frontend:
     image: node:24-bookworm-slim

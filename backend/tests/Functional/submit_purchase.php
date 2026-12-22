@@ -27,7 +27,7 @@ $connection->executeStatement("SET lock_timeout = '10s'");
 $request = Request::create(
     '/api/v1/purchases',
     'POST',
-    server: ['CONTENT_TYPE' => 'application/json'],
+    server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$_ENV['API_WRITE_TOKEN']],
     content: stream_get_contents(STDIN),
 );
 $response = $kernel->handle($request);

@@ -7,9 +7,9 @@ frontend := $(compose) exec -T frontend
 store := $(compose) -f docker-compose.yml -f docker/woocommerce/compose.yaml
 isolated := $(store) -f docker/woocommerce/isolated.yaml -p "$$project"
 
-.PHONY: up down check migrate unit test lint analyse build spike woocommerce demo
+.PHONY: up credentials down check migrate unit test lint analyse build spike woocommerce demo
 
-up: .env
+up: credentials
 	$(compose) build backend
 	$(compose) up -d --wait postgres
 	$(compose) run --rm --no-deps backend composer install --no-interaction --prefer-dist
@@ -20,9 +20,15 @@ up: .env
 .env:
 	@umask 077; set -e; \
 	while IFS= read -r line; do \
-		case "$$line" in *_PASSWORD=|*_SECRET=) line="$$line$$(openssl rand -hex 32)" ;; esac; \
+		case "$$line" in *_PASSWORD=|*_SECRET=|*_TOKEN=) line="$$line$$(openssl rand -hex 32)" ;; esac; \
 		printf '%s\n' "$$line"; \
 	done < .env.example > .env
+
+credentials: .env
+	@set -e; \
+	for key in API_READ_TOKEN API_WRITE_TOKEN; do \
+		grep -q "^$$key=" .env || printf '\n%s=%s\n' "$$key" "$$(openssl rand -hex 32)" >> .env; \
+	done
 
 down:
 	$(compose) down
@@ -48,7 +54,7 @@ lint:
 	$(backend) composer validate --strict
 	$(backend) composer check-platform-reqs
 	$(backend) sh -c 'find bin config migrations public src tests -type f \( -name "*.php" -o -path bin/console -o -path bin/phpunit \) -exec php -l {} +'
-	$(backend) php bin/console lint:yaml config
+	$(backend) php bin/console lint:yaml config openapi.yaml
 	$(backend) php bin/console lint:container
 	$(backend) php bin/console doctrine:schema:validate --skip-sync
 
@@ -59,12 +65,12 @@ build:
 	$(frontend) npm run build
 
 demo:
-	$(frontend) node tests/demo.mjs
+	@$(backend) printenv API_WRITE_TOKEN | $(frontend) node tests/demo.mjs
 
 backend/vendor/autoload.php: | .env
 	$(compose) run --rm --no-deps --build backend composer install --no-interaction --prefer-dist
 
-woocommerce: .env backend/vendor/autoload.php
+woocommerce: credentials backend/vendor/autoload.php
 	@set -e; \
 	for key in WOOCOMMERCE_WEBHOOK_SECRET WOOCOMMERCE_DB_PASSWORD WOOCOMMERCE_ROOT_PASSWORD; do \
 		grep -q "^$$key=" .env || printf '\n%s=%s\n' "$$key" "$$(openssl rand -hex 32)" >> .env; \
@@ -82,6 +88,8 @@ spike: .env backend/vendor/autoload.php
 	export WOOCOMMERCE_STORE_ID=local; \
 	export POSTGRES_PASSWORD=$$(openssl rand -hex 32); \
 	export APP_SECRET=$$(openssl rand -hex 32); \
+	export API_READ_TOKEN=$$(openssl rand -hex 32); \
+	export API_WRITE_TOKEN=$$(openssl rand -hex 32); \
 	project=arctron-spike-$$$$; \
 	trap '$(isolated) down --volumes --rmi local' EXIT; \
 	$(isolated) up -d --build --wait backend mariadb; \

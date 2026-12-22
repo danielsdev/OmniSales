@@ -98,6 +98,14 @@ main { display: flex; flex-direction: column; gap: 20px; padding-block: 32px 52p
 .text-link svg { width: 16px; height: 16px; }
 .text-link:hover { text-decoration: underline; }
 .chip { background: var(--tint); color: var(--primary); padding: 6px 11px; border-radius: 8px; max-width: min(100%, 320px); }
+.access { min-height: 100svh; display: grid; place-items: center; padding: 24px; }
+.access .panel { width: min(100%, 420px); padding: clamp(20px, 5vw, 36px); }
+.access .brand { margin-bottom: 32px; }
+.access h1 { font-size: 25px; }
+.access label { display: block; font-weight: 550; margin: 24px 0 8px; }
+.access p { color: var(--muted); margin-top: 10px; }
+.access [role="alert"] { color: var(--danger); }
+.access .button { margin-top: 20px; width: 100%; }
 
 /* Summary */
 .highlights, .charts { display: grid; gap: 20px; }

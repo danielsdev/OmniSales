@@ -128,7 +128,10 @@ add_action('shutdown', static function () use ($order, $webhook, &$deliveries): 
 
 function readAnalytics(string $path): array
 {
-    $response = wp_remote_get(ANALYTICS_API.$path, ['redirection' => 0]);
+    $response = wp_remote_get(ANALYTICS_API.$path, [
+        'redirection' => 0,
+        'headers' => ['Authorization' => 'Bearer '.getenv('API_READ_TOKEN')],
+    ]);
     if (wp_remote_retrieve_response_code($response) !== 200) {
         throw new RuntimeException('Purchase query failed.');
     }
