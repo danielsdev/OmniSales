@@ -1,6 +1,6 @@
 # Purchase Analytics
 
-Projeto local para o [desafio fullstack da Arctron](https://github.com/ArctronSoftware/vagas/blob/main/desafios/desenvolvedor-fullstack/README.md). O serviço Symfony registra compras no PostgreSQL e ignora reenvios com a mesma referência. O dashboard e as consultas ainda não estão disponíveis.
+Projeto local para o [desafio fullstack da Arctron](https://github.com/ArctronSoftware/vagas/blob/main/desafios/desenvolvedor-fullstack/README.md). O serviço Symfony registra compras no PostgreSQL, ignora referências repetidas e oferece consultas e indicadores. O dashboard ainda não está disponível.
 
 ## Executar
 
@@ -13,7 +13,7 @@ make spike
 ```
 
 - `make up` gera o `.env` local a partir de [`.env.example`](.env.example) se ele ainda não existir, cria segredos aleatórios, instala as dependências dos lockfiles, inicia os serviços e aplica as migrations de desenvolvimento. Para aplicar migrations com os serviços ativos, use `make migrate`. PHP, Composer, PostgreSQL, Node e npm rodam nos contêineres.
-- A [página inicial do React](http://127.0.0.1:5173) indica o ambiente de desenvolvimento. O Symfony escuta em `127.0.0.1:8000` e aceita `POST /api/v1/purchases`. A raiz `/` continua sem rota. A API local ainda não tem autenticação. Use somente dados fictícios.
+- A [página inicial do React](http://127.0.0.1:5173) indica o ambiente de desenvolvimento. A API Symfony escuta em `127.0.0.1:8000/api/v1`. A raiz `/` continua sem rota. A API local ainda não tem autenticação. Use somente dados fictícios.
 - O PostgreSQL fica disponível somente na rede do Compose. O volume preserva os dados entre execuções de `make down` e `make up`. Guarde o `.env` local enquanto usar esse volume. O PostgreSQL lê as credenciais de inicialização na criação do volume.
 - Para trocar as portas antes de subir os serviços, rode `make .env` e ajuste `BACKEND_PORT` ou `FRONTEND_PORT` no arquivo gerado. Não compartilhe esse arquivo.
 - `make down` encerra o ambiente. Os servidores PHP e Vite são exclusivos para desenvolvimento local.
@@ -55,6 +55,54 @@ Envie dinheiro em texto decimal, quantidade em número inteiro e data com precis
 | 500 | `processing_failed` para falha interna de gravação |
 
 Os erros seguem o formato `{"error":{"code":"invalid_purchase","message":"Invalid CPF."}}`. O serviço verifica a estrutura, a referência e a data antes de identificar reenvios. Uma referência já aceita dispensa a revalidação do conteúdo comercial.
+
+## Consultar compras
+
+Depois de registrar o exemplo, execute as consultas abaixo. Para o detalhe, use o `id` devolvido na listagem.
+
+```sh
+api=http://127.0.0.1:8000/api/v1
+curl -sS "$api/purchases?reference=example-001"
+curl -sS "$api/purchases?date_from=2026-12-01&date_to=2026-12-31&min_amount=10&max_amount=20&page=1&per_page=10&sort=-total_amount"
+curl -sS "$api/purchases/1"
+curl -sS "$api/analytics/summary?reference=example-001"
+curl -sS "$api/analytics/customers?date_from=2026-12-01"
+curl -sS "$api/analytics/products?date_from=2026-12-01"
+```
+
+`GET /purchases` retorna `data` com uma linha por compra e `meta` com `page`, `per_page`, `total` e `total_pages`. Uma página além do fim mantém a contagem e devolve uma lista vazia. O padrão é a primeira página com 20 compras. Use `page` de 1 a 2.147.483.647 e `per_page` de 1 a 100. O parâmetro `sort` aceita `purchased_at`, `total_amount`, `discount_amount` ou `reference`. O prefixo `-` inverte a ordem. O padrão é `-purchased_at`, com desempate por ID na mesma direção.
+
+`GET /purchases/{id}` retorna a compra em `data`, com cliente, observações, origem, itens na ordem de registro, preços históricos e valor de cada linha. ID inválido ou inexistente retorna HTTP 404 com `purchase_not_found`. Os dados de contato e o CPF só aparecem no detalhe. As respostas de leitura usam `Cache-Control: private, no-store`. Parâmetros de URL podem ficar no histórico do navegador ou em logs de proxies. Não exponha o serviço local publicamente.
+
+Os filtros abaixo se combinam por **E** na listagem e nas três rotas de indicadores. Paginação e ordenação valem apenas para a listagem. Filtros desconhecidos, vazios, malformados ou intervalos invertidos retornam HTTP 422 com `invalid_query`.
+
+| Parâmetros | Critério |
+| --- | --- |
+| `reference` | Correspondência exata, diferenciando maiúsculas de minúsculas |
+| `customer_name`, `customer_email` | Trecho literal sem distinção de caixa. `%` e `_` não são curingas |
+| `customer_cpf` | CPF completo válido com ou sem máscara |
+| `date_from`, `date_to` | Dias UTC em `YYYY-MM-DD`, ambos inclusivos. O limite superior exclui a meia-noite do dia seguinte |
+| `min_amount`, `max_amount` | Valor líquido em BRL, com limites inclusivos e até duas casas decimais |
+
+## Indicadores
+
+As consultas usam DBAL e projeções SQL. No resumo, os valores das compras e os dos itens são agregados separadamente para que o número de linhas de uma compra não multiplique seu total. Os valores monetários são strings com duas casas. As médias usam BCMath e arredondam meio centavo para cima. Sem compras, o resumo traz zeros e os agrupamentos devolvem listas vazias.
+
+| Rota GET | Campo em `data` | Cálculo |
+| --- | --- | --- |
+| `/analytics/summary` | `purchase_count` | Número de compras |
+| | `total_amount` | Soma dos valores líquidos |
+| | `average_amount` | Total líquido dividido pelo número de compras |
+| | `total_discount` | Soma dos descontos |
+| | `average_discount` | Descontos divididos pelo número de compras, incluindo as sem desconto |
+| | `total_product_amount` | Soma de quantidade × preço unitário antes do desconto |
+| | `average_unit_price` | Valor bruto dos produtos dividido por `units_sold`, o total de unidades |
+| `/analytics/customers` | `total_amount` | Soma líquida por cliente |
+| | `average_amount` | Total do cliente dividido pelo número de compras dele |
+| `/analytics/products` | `total_amount` | Valor bruto por produto, sem rateio de desconto |
+| | `average_amount` | Total do produto dividido pelo número de compras distintas que o contêm |
+
+Os agrupamentos retornam todos os grupos que atendem aos filtros, em ordem decrescente de total e crescente de ID no empate. Cada grupo inclui ID, nome e `purchase_count`. Produtos também incluem `units_sold`. Com apenas a compra `example-001`, o resumo mostra uma compra, líquido de `18.50`, desconto de `1.50`, bruto de `20.00` e preço unitário médio de `10.00`.
 
 ## Verificar a aplicação
 

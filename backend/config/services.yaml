@@ -11,11 +11,15 @@ services:
             - '../src/Sales/Infrastructure/Persistence/Doctrine/Record/'
             - '../src/Sales/Application/Command/ProcessPurchase/ProcessPurchaseCommand.php'
             - '../src/Sales/Presentation/Http/Request/'
+            - '../src/Sales/Application/Query/{PurchaseFilters,PurchaseListQuery}.php'
+            - '../src/Sales/Infrastructure/Persistence/Dbal/PurchaseSelection.php'
 
     App\Sales\Application\Command\ProcessPurchase\ProcessPurchaseHandler:
         tags: ['messenger.message_handler']
 
     App\Sales\Application\Transaction: '@App\Sales\Infrastructure\Persistence\Doctrine\DoctrineTransaction'
+    App\Sales\Application\Query\PurchaseReader: '@App\Sales\Infrastructure\Persistence\Dbal\DbalPurchaseReader'
+    App\Analytics\Application\Query\PurchaseMetrics: '@App\Analytics\Infrastructure\Persistence\DbalPurchaseMetrics'
     App\Sales\Domain\Repository\PurchaseRepository: '@App\Sales\Infrastructure\Persistence\Doctrine\Repository\DoctrinePurchaseRepository'
     App\Sales\Domain\Repository\CustomerRepository: '@App\Sales\Infrastructure\Persistence\Doctrine\Repository\DoctrineCustomerRepository'
     App\Sales\Domain\Repository\ProductRepository: '@App\Sales\Infrastructure\Persistence\Doctrine\Repository\DoctrineProductRepository'
