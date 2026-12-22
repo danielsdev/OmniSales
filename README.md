@@ -2,7 +2,7 @@
 
 Projeto local para o [desafio fullstack da Arctron](https://github.com/ArctronSoftware/vagas/blob/main/desafios/desenvolvedor-fullstack/README.md). O serviço Symfony registra compras manuais e do [WooCommerce](#integrar-o-woocommerce) no PostgreSQL, ignora referências repetidas e oferece consultas e indicadores ao [dashboard React](#explorar-o-dashboard).
 
-[Execução](#executar) · [Demonstração](#demonstração) · [OpenAPI](backend/openapi.yaml) · [Indicadores](#indicadores) · [Testes](#verificar-a-aplicação) · [Decisões](#decisões-de-arquitetura) · [Produção](#condições-para-produção)
+[Execução](#executar) · [Demonstração](#demonstração) · [Swagger UI](#testar-a-api-no-swagger-ui) · [OpenAPI](backend/openapi.yaml) · [Indicadores](#indicadores) · [Testes](#verificar-a-aplicação) · [Decisões](#decisões-de-arquitetura) · [Produção](#condições-para-produção)
 
 ## Executar
 
@@ -12,12 +12,12 @@ Se recebeu o ZIP, extraia todo o conteúdo, inclusive os arquivos ocultos, e ent
 
 ```sh
 make up
-make check
-make spike
 ```
 
 - `make up` gera o `.env` local a partir de [`.env.example`](.env.example) se ele ainda não existir, cria segredos aleatórios, instala as dependências dos lockfiles, inicia os serviços e aplica as migrations de desenvolvimento. Para aplicar migrations com os serviços ativos, use `make migrate`. PHP, Composer, PostgreSQL, Node e npm rodam nos contêineres.
 - Abra o [dashboard](http://127.0.0.1:5173). Copie apenas o valor de `API_READ_TOKEN` do arquivo `.env` da raiz para o campo **Chave de leitura** e selecione **Entrar**. Use somente dados fictícios.
+- Abra o [Swagger UI](http://127.0.0.1:8000/api/docs) para executar as requisições no navegador. Em uma instalação anterior, rode `make up` novamente para instalar os arquivos do Swagger UI.
+- Para executar a suíte e o build, rode `make check`. Para testar o WooCommerce em um ambiente descartável, rode `make spike`.
 - O PostgreSQL fica disponível somente na rede do Compose. O volume preserva os dados entre execuções de `make down` e `make up`. Guarde o `.env` local enquanto usar esse volume. O PostgreSQL lê as credenciais de inicialização na criação do volume.
 - Para trocar as portas antes de subir os serviços, rode `make .env` e ajuste `BACKEND_PORT` ou `FRONTEND_PORT` no arquivo gerado. Não compartilhe esse arquivo.
 - `make down` encerra o ambiente. Os servidores PHP e Vite são exclusivos para desenvolvimento local.
@@ -27,7 +27,7 @@ make spike
 Com os serviços ativos e o banco de desenvolvimento vazio, execute uma vez cada comando.
 
 ```sh
-make demo
+make fixtures
 make woocommerce
 ```
 
@@ -40,6 +40,23 @@ make woocommerce
 [Detalhes do pedido recebido da loja](docs/screenshots/pedido.png) · [Listagem no celular](docs/screenshots/compras-mobile.png)
 
 As capturas usam dados fictícios. Datas e referências da loja podem variar. Para testar a integração sem gravar no banco de desenvolvimento, use `make spike`.
+
+### Carregar fixtures
+
+`make fixtures` envia [24 compras fictícias](frontend/tests/demo.mjs) pela API autenticada. Em uma base vazia, são seis clientes, seis produtos e R$ 20.293,60 líquidos. As referências vão de `DEMO-1025` a `DEMO-1048`. O comando informa quantas compras criou e quantas já existiam. Pode ser repetido sem apagar dados ou alterar as compras e datas originais. `make demo` permanece como atalho para a mesma carga.
+
+## Testar a API no Swagger UI
+
+Com `make up` concluído, abra **[http://127.0.0.1:8000/api/docs](http://127.0.0.1:8000/api/docs)**. Se mudou `BACKEND_PORT`, use a porta escolhida. A interface e o [YAML servido localmente](http://127.0.0.1:8000/api/docs/openapi.yaml) estão disponíveis somente em desenvolvimento. A página usa o [contrato versionado](backend/openapi.yaml) e os arquivos do Swagger UI instalados pelo Composer.
+
+1. Expanda **GET /health** e clique em **Try it out → Execute**. A resposta esperada é HTTP 200 com `{"status":"ok"}`. Essa operação é pública.
+2. Clique em **Authorize** no topo. Copie os valores do `.env` da raiz, sem aspas nem o prefixo `Bearer`. Em **ReadToken**, cole `API_READ_TOKEN` e clique em **Authorize**. Em **WriteToken**, faça o mesmo com `API_WRITE_TOKEN`. Feche a janela em **Close**.
+3. Após `make fixtures`, abra **GET /api/v1/purchases**. Em **Try it out**, preencha `reference` com `DEMO-1048` e clique em **Execute**. Confira uma compra de R$ 1.499,00. Use o `id` retornado para consultar o detalhe. O mesmo filtro funciona nas três rotas de indicadores.
+4. Em **POST /api/v1/purchases**, execute o exemplo preenchido. A primeira gravação de `example-001` retorna 201. Repita com a mesma referência para ver 200 e `duplicate`. A operação grava no banco de desenvolvimento e altera os indicadores.
+
+O campo **WooSignature** recebe uma assinatura específica do corpo enviado. Nunca cole o segredo da loja nesse campo. Para exercitar o webhook real, use [`make woocommerce`](#criar-um-pedido-e-conferir-o-reenvio).
+
+Ao terminar, recarregue a página para descartar as autorizações. Evite compartilhar capturas de requisições, respostas ou comandos cURL gerados pela interface, que podem incluir credenciais ou dados pessoais.
 
 ## Acesso e saúde do serviço
 
@@ -60,7 +77,7 @@ Os exemplos de terminal usam Bash ou Zsh, executados na raiz, e curl com suporte
 
 ## Explorar o dashboard
 
-Uma instalação nova começa sem compras. Com os serviços ativos, execute `make woocommerce` para receber um pedido da loja e conferir a referência impressa na tela de compras. Para exercitar os rankings e a paginação, `make demo` envia [24 compras fictícias](frontend/tests/demo.mjs) pela API. Essa carga é opcional, grava no banco de desenvolvimento e mantém a primeira versão de cada referência `DEMO-1025` a `DEMO-1048`. Repetir o comando preserva as compras e datas originais.
+Uma instalação nova começa sem compras. Use [as fixtures](#carregar-fixtures) para exercitar os rankings e a paginação ou `make woocommerce` para localizar um pedido real pela referência exibida no terminal.
 
 | Tela | Como usar |
 | --- | --- |
@@ -91,7 +108,7 @@ curl -i http://127.0.0.1:8000/api/v1/purchases \
   "customer": {
     "name": "Cliente de Teste",
     "email": "test@example.invalid",
-    "cpf": "012.345.678-90"
+    "cpf": "000.000.007-87"
   },
   "items": [
     {"name": "Caderno", "quantity": 2, "unit_price": "10.00"}
@@ -171,7 +188,7 @@ Os agrupamentos retornam todos os grupos que atendem aos filtros, em ordem decre
 
 ## Verificar a aplicação
 
-O [workflow de CI](.github/workflows/ci.yml) usa os mesmos comandos Docker do ambiente local em pushes e pull requests. Ele também verifica a sonda, a carga de demonstração autenticada, o webhook real e as auditorias do Composer e npm. O [teste de contrato](backend/tests/Functional/OpenApiTest.php) compara rotas, métodos e esquemas de acesso com o OpenAPI. O [teste de arquitetura](backend/tests/Unit/ArchitectureTest.php) restringe referências a namespaces externos nas camadas internas.
+O [workflow de CI](.github/workflows/ci.yml) usa os mesmos comandos Docker do ambiente local em pushes e pull requests. Ele também verifica a sonda, o Swagger UI, a criação e a repetição das fixtures, o webhook real e as auditorias do Composer e npm. O [teste de contrato](backend/tests/Functional/OpenApiTest.php) compara rotas, métodos e esquemas de acesso com o OpenAPI e verifica o isolamento da documentação. O [teste de arquitetura](backend/tests/Unit/ArchitectureTest.php) restringe referências a namespaces externos nas camadas internas.
 
 Com os serviços ativos, `make check` executa os quatro alvos abaixo. Use `make unit` para rodar somente as invariantes em PHP, com o autoloader do Composer, sem carregar o kernel do Symfony nem acessar o banco.
 
@@ -182,7 +199,7 @@ Com os serviços ativos, `make check` executa os quatro alvos abaixo. Use `make 
 | `make test` | Consulta via DBAL no banco de desenvolvimento, criação e migração do banco com sufixo `_test`, PHPUnit com PostgreSQL real e testes do frontend no Node |
 | `make build` | TypeScript em modo estrito e build do Vite em `frontend/dist` |
 
-Para testar apenas o frontend, use `docker compose exec -T frontend npm test`. O executor do Node cobre [formatação, filtros e gráfico](frontend/tests/dashboard.test.mjs) e [renderização de componentes](frontend/tests/views.test.mjs). Para conferir a navegação, use `make demo`, busque `DEMO-1048` por referência e verifique uma única compra de R$ 1.499,00. Limpe os filtros e avance para a segunda página de compras.
+Para testar apenas o frontend, use `docker compose exec -T frontend npm test`. O executor do Node cobre [formatação, filtros e gráfico](frontend/tests/dashboard.test.mjs) e [renderização de componentes](frontend/tests/views.test.mjs). Para conferir a navegação, use `make fixtures`, busque `DEMO-1048` por referência e verifique uma única compra de R$ 1.499,00. Limpe os filtros e avance para a segunda página de compras.
 
 Para repetir apenas as disputas de escrita, execute `docker compose exec -T backend php bin/phpunit tests/Functional/ConcurrentPurchaseTest.php` após `make test`. Cada cenário usa um esquema temporário no banco de teste. O processo principal só confirma a transação depois de verificar no PostgreSQL que outro processo PHP está esperando pelo bloqueio. O teste de falha em uma linha da compra provoca intencionalmente um erro 500 e uma mensagem genérica no log.
 

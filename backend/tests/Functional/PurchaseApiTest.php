@@ -7,9 +7,19 @@ namespace App\Tests\Functional;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Yaml\Yaml;
 
 final class PurchaseApiTest extends PurchaseWriteTestCase
 {
+    public function testDocumentedPurchaseExampleCanBeSubmittedTwice(): void
+    {
+        $document = Yaml::parseFile(dirname(__DIR__, 2).'/openapi.yaml');
+        $body = $document['paths']['/api/v1/purchases']['post']['requestBody']['content']['application/json'];
+        self::assertArrayHasKey('example', $body);
+        self::assertSame(201, $this->post($body['example'])->getStatusCode());
+        self::assertSame(200, $this->post($body['example'])->getStatusCode());
+    }
+
     public function testCreatesOnceAndIgnoresDivergentReplays(): void
     {
         $payload = self::payload();

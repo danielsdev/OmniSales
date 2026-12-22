@@ -17,10 +17,12 @@ jobs:
         run: make up
       - name: Lint, analyse, test and build
         run: make check
-      - name: Check local health and authenticated demo
+      - name: Check health, Swagger UI and repeatable fixtures
         run: |
           curl --fail --silent --show-error http://127.0.0.1:8000/health
-          make demo
+          curl --fail --silent --show-error http://127.0.0.1:8000/api/docs | grep -F 'swagger-ui-bundle.js'
+          make fixtures | grep -F 'created: 24, duplicate: 0'
+          make fixtures | grep -F 'created: 0, duplicate: 24'
       - name: Verify signed WooCommerce delivery and redelivery
         run: make spike
       - name: Audit application dependencies

@@ -21,8 +21,8 @@ final readonly class ApiAccessListener
     public function __invoke(RequestEvent $event): void
     {
         $request = $event->getRequest();
-        // After routing, exempt only the probe and the independently signed webhook.
-        if (in_array($request->attributes->get('_route'), ['health', 'woocommerce_webhook'], true)) {
+        // The docs route is registered only in dev. The webhook verifies its own signature.
+        if (in_array($request->attributes->get('_route'), ['health', 'api_docs', 'woocommerce_webhook'], true)) {
             return;
         }
 

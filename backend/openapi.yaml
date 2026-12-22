@@ -2,13 +2,25 @@ openapi: 3.0.3
 info:
   title: Purchase Analytics
   version: 1.0.0
-  description: API local de compras em BRL. Valores monetários são texto decimal. Dias e saídas de data usam UTC.
+  description: |
+    Use **Authorize** com os valores do `.env` da raiz, sem o prefixo `Bearer`.
+    Para consultar as 24 compras fictícias, execute `make fixtures` e use **ReadToken**.
+    Para registrar uma compra, use **WriteToken** e execute o exemplo do POST.
+
+    Valores em BRL são textos decimais. Datas de saída e filtros por dia usam UTC.
 servers:
-  - url: http://127.0.0.1:8000
+  - url: /
+    description: API na mesma origem
+tags:
+  - name: Serviço
+  - name: Compras
+  - name: Indicadores
+  - name: WooCommerce
 paths:
   /health:
     get:
       operationId: health
+      tags: [Serviço]
       summary: Testar conexão com o PostgreSQL
       security: []
       responses:
@@ -25,14 +37,30 @@ paths:
   /api/v1/purchases:
     post:
       operationId: sales_process_purchase
+      tags: [Compras]
       summary: Registrar uma compra manual
-      description: O total é o subtotal dos itens menos o desconto. A primeira compra aceita para a referência é imutável.
+      description: |
+        O total é o subtotal dos itens menos o desconto. Envie o exemplo duas vezes.
+        A primeira gravação retorna 201 e a repetição retorna 200 com `duplicate`.
+        Para criar outra compra, altere a referência.
       security: [{WriteToken: []}]
       requestBody:
         required: true
         content:
           application/json:
             schema: {$ref: '#/components/schemas/NewPurchase'}
+            example:
+              reference: example-001
+              purchased_at: '2026-12-21T10:30:00-03:00'
+              total_amount: '18.50'
+              discount_amount: '1.50'
+              customer:
+                name: Cliente de Teste
+                email: test@example.invalid
+                cpf: '000.000.007-87'
+              items:
+                - {name: Caderno, quantity: 2, unit_price: '10.00'}
+              notes: Retirada na loja
       responses:
         '201': {$ref: '#/components/responses/Created'}
         '200':
@@ -49,6 +77,7 @@ paths:
         '503': {$ref: '#/components/responses/Unavailable'}
     get:
       operationId: sales_list_purchases
+      tags: [Compras]
       summary: Pesquisar compras com filtros cumulativos e limites inclusivos
       security: [{ReadToken: []}]
       parameters:
@@ -92,6 +121,8 @@ paths:
   /api/v1/purchases/{id}:
     get:
       operationId: sales_get_purchase
+      tags: [Compras]
+      description: Use o campo `id` devolvido pela listagem de compras.
       summary: Consultar compra com dados pessoais e itens
       security: [{ReadToken: []}]
       parameters:
@@ -113,6 +144,7 @@ paths:
   /api/v1/analytics/summary:
     get:
       operationId: analytics_summary
+      tags: [Indicadores]
       summary: Totais e médias do conjunto filtrado
       security: [{ReadToken: []}]
       parameters:
@@ -138,6 +170,7 @@ paths:
   /api/v1/analytics/customers:
     get:
       operationId: analytics_customers
+      tags: [Indicadores]
       summary: Valores líquidos por cliente
       security: [{ReadToken: []}]
       parameters:
@@ -163,6 +196,7 @@ paths:
   /api/v1/analytics/products:
     get:
       operationId: analytics_products
+      tags: [Indicadores]
       summary: Valores brutos por produto, sem rateio do desconto
       security: [{ReadToken: []}]
       parameters:
@@ -188,11 +222,13 @@ paths:
   /api/v1/webhooks/woocommerce:
     post:
       operationId: woocommerce_webhook
+      tags: [WooCommerce]
       summary: Receber pedidos do WooCommerce ou confirmar o ping de ativação
       description: >
         JSON exige tópico e assinatura Base64 de HMAC-SHA256 sobre o corpo bruto.
         Somente o formulário de ativação dispensa assinatura. Apenas pedidos processing
         ou completed em BRL, sem frete cobrado, tributos, taxas ou reembolsos são aceitos.
+        Para testar com a assinatura gerada pela própria loja, execute `make woocommerce` no terminal.
       security:
         - WooSignature: []
         - {}
@@ -229,9 +265,13 @@ paths:
         '503': {$ref: '#/components/responses/Unavailable'}
 components:
   securitySchemes:
-    ReadToken: {type: http, scheme: bearer, description: API_READ_TOKEN}
-    WriteToken: {type: http, scheme: bearer, description: API_WRITE_TOKEN}
-    WooSignature: {type: apiKey, in: header, name: X-WC-Webhook-Signature}
+    ReadToken: {type: http, scheme: bearer, description: 'Cole somente o valor de API_READ_TOKEN para consultar compras e indicadores.'}
+    WriteToken: {type: http, scheme: bearer, description: 'Cole somente o valor de API_WRITE_TOKEN para registrar compras.'}
+    WooSignature:
+      type: apiKey
+      in: header
+      name: X-WC-Webhook-Signature
+      description: Assinatura do corpo calculada pela loja. Nunca cole o segredo do webhook aqui.
   parameters:
     reference:
       name: reference
@@ -313,7 +353,7 @@ components:
           properties:
             code: {type: string}
             message: {type: string}
-    Amount: {type: string, pattern: '^[0-9]{1,17}(\.[0-9]{1,2})?$', example: '18.50'}
+    Amount: {type: string, pattern: '^[0-9]{1,17}(\.[0-9]{1,2})?$'}
     Decimal: {type: string, pattern: '^[0-9]+\.[0-9]{2}$', example: '18.50'}
     Reference: {type: string, minLength: 1, maxLength: 128}
     Name: {type: string, minLength: 1, maxLength: 255}
