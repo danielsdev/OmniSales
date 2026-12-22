@@ -7,7 +7,7 @@ frontend := $(compose) exec -T frontend
 store := $(compose) -f docker-compose.yml -f docker/woocommerce/compose.yaml
 isolated := $(store) -f docker/woocommerce/isolated.yaml -p "$$project"
 
-.PHONY: up credentials down check migrate unit test lint analyse build spike woocommerce demo
+.PHONY: up credentials down check migrate unit test lint analyse build spike woocommerce demo package
 
 up: credentials
 	$(compose) build backend
@@ -66,6 +66,9 @@ build:
 
 demo:
 	@$(backend) printenv API_WRITE_TOKEN | $(frontend) node tests/demo.mjs
+
+package:
+	git archive --format=zip --prefix=purchase-analytics/ --output=purchase-analytics.zip HEAD
 
 backend/vendor/autoload.php: | .env
 	$(compose) run --rm --no-deps --build backend composer install --no-interaction --prefer-dist

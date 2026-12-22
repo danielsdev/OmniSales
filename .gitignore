@@ -1,4 +1,5 @@
 /.env
+/purchase-analytics.zip
 .DS_Store
 /frontend/.env*.local
 /frontend/node_modules/

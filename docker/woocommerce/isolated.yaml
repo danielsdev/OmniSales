@@ -7,7 +7,7 @@ services:
       APP_ENV: prod
       APP_DEBUG: "0"
     tmpfs:
-      - /app/var
+      - "/app/var:uid=${LOCAL_UID:-1000},gid=${LOCAL_GID:-1000},mode=0700"
 
 networks:
   default:

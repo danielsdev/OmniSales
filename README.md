@@ -2,9 +2,13 @@
 
 Projeto local para o [desafio fullstack da Arctron](https://github.com/ArctronSoftware/vagas/blob/main/desafios/desenvolvedor-fullstack/README.md). O serviço Symfony registra compras manuais e do [WooCommerce](#integrar-o-woocommerce) no PostgreSQL, ignora referências repetidas e oferece consultas e indicadores ao [dashboard React](#explorar-o-dashboard).
 
+[Execução](#executar) · [Demonstração](#demonstração) · [OpenAPI](backend/openapi.yaml) · [Indicadores](#indicadores) · [Testes](#verificar-a-aplicação) · [Decisões](#decisões-de-arquitetura) · [Produção](#condições-para-produção)
+
 ## Executar
 
-Use Docker com Compose e BuildKit, GNU Make e OpenSSL. O teste isolado requer suporte a `!reset` no Compose, verificado na versão 5.5.0. O primeiro uso precisa de internet para obter imagens e pacotes. Execute na raiz do repositório.
+Use Docker com Compose e BuildKit, GNU Make e OpenSSL. O teste isolado requer suporte a `!reset` no Compose, verificado na versão 5.5.0. O primeiro uso precisa de internet para obter imagens e pacotes.
+
+Se recebeu o ZIP, extraia todo o conteúdo, inclusive os arquivos ocultos, e entre na pasta `purchase-analytics`. Execute os comandos na pasta do `Makefile`. A instalação gera as credenciais locais e dispensa conta em uma loja externa.
 
 ```sh
 make up
@@ -17,6 +21,25 @@ make spike
 - O PostgreSQL fica disponível somente na rede do Compose. O volume preserva os dados entre execuções de `make down` e `make up`. Guarde o `.env` local enquanto usar esse volume. O PostgreSQL lê as credenciais de inicialização na criação do volume.
 - Para trocar as portas antes de subir os serviços, rode `make .env` e ajuste `BACKEND_PORT` ou `FRONTEND_PORT` no arquivo gerado. Não compartilhe esse arquivo.
 - `make down` encerra o ambiente. Os servidores PHP e Vite são exclusivos para desenvolvimento local.
+
+## Demonstração
+
+Com os serviços ativos e o banco de desenvolvimento vazio, execute uma vez cada comando.
+
+```sh
+make demo
+make woocommerce
+```
+
+1. No [painel](http://127.0.0.1:5173), entre com a chave de leitura do `.env`. Se já estiver conectado, clique em **Atualizar**. Com **Todo o período**, confira **25 compras** e **R$ 20.312,10** líquidos. São 24 registros de demonstração e um pedido enviado pelo WooCommerce.
+2. Em **Compras → Filtros**, informe a referência impressa por `make woocommerce`. Abra a única compra encontrada. As duas unidades de R$ 10,00 com desconto de R$ 1,50 resultam em **R$ 18,50**. O comando já reenviou o pedido e verificou que a API ignorou a duplicata.
+3. Limpe os filtros e busque pelo nome de um cliente. Compare os resultados com as abas **Clientes** e **Produtos**. Consulte os [critérios de cálculo](#indicadores) para conferir cada média.
+
+![Painel com 25 compras, indicadores, composição por produto e ranking de clientes](docs/screenshots/dashboard.png)
+
+[Detalhes do pedido recebido da loja](docs/screenshots/pedido.png) · [Listagem no celular](docs/screenshots/compras-mobile.png)
+
+As capturas usam dados fictícios. Datas e referências da loja podem variar. Para testar a integração sem gravar no banco de desenvolvimento, use `make spike`.
 
 ## Acesso e saúde do serviço
 
@@ -93,7 +116,7 @@ Os erros seguem o formato `{"error":{"code":"invalid_purchase","message":"Invali
 
 ## Consultar compras
 
-Depois de registrar o exemplo, execute as consultas abaixo. Para o detalhe, use o `id` devolvido na listagem.
+Depois de registrar o exemplo, execute as consultas abaixo no mesmo terminal. Para o detalhe, substitua o valor de `purchase_id` pelo `id` de `example-001` devolvido na primeira listagem.
 
 ```sh
 read_purchases() {
@@ -101,8 +124,12 @@ read_purchases() {
     "http://127.0.0.1:8000/api/v1/$1"
 }
 read_purchases 'purchases?reference=example-001'
+```
+
+```sh
+purchase_id=1
+read_purchases "purchases/$purchase_id"
 read_purchases 'purchases?date_from=2026-12-01&date_to=2026-12-31&min_amount=10&max_amount=20&page=1&per_page=10&sort=-total_amount'
-read_purchases 'purchases/1'
 read_purchases 'analytics/summary?reference=example-001'
 read_purchases 'analytics/customers?date_from=2026-12-01'
 read_purchases 'analytics/products?date_from=2026-12-01'
@@ -158,6 +185,17 @@ Com os serviços ativos, `make check` executa os quatro alvos abaixo. Use `make 
 Para testar apenas o frontend, use `docker compose exec -T frontend npm test`. O executor do Node cobre [formatação, filtros e gráfico](frontend/tests/dashboard.test.mjs) e [renderização de componentes](frontend/tests/views.test.mjs). Para conferir a navegação, use `make demo`, busque `DEMO-1048` por referência e verifique uma única compra de R$ 1.499,00. Limpe os filtros e avance para a segunda página de compras.
 
 Para repetir apenas as disputas de escrita, execute `docker compose exec -T backend php bin/phpunit tests/Functional/ConcurrentPurchaseTest.php` após `make test`. Cada cenário usa um esquema temporário no banco de teste. O processo principal só confirma a transação depois de verificar no PostgreSQL que outro processo PHP está esperando pelo bloqueio. O teste de falha em uma linha da compra provoca intencionalmente um erro 500 e uma mensagem genérica no log.
+
+## Decisões de arquitetura
+
+| Registro | Questão |
+| --- | --- |
+| [0001 · Monólito modular](docs/adr/0001-monolito-modular.md) | Onde ficam as regras de venda e as dependências externas? |
+| [0002 · Symfony 7.4 LTS](docs/adr/0002-symfony-lts.md) | Como reproduzir o ambiente e executar comandos na requisição? |
+| [0003 · CQRS](docs/adr/0003-cqrs.md) | Como consultar itens e totais sem contar uma compra mais de uma vez? |
+| [0004 · Dinheiro](docs/adr/0004-dinheiro.md) | Como preservar centavos em valores altos e arredondar médias? |
+| [0005 · Idempotência](docs/adr/0005-idempotencia.md) | O que acontece quando duas requisições concorrem pela mesma referência? |
+| [0006 · WooCommerce](docs/adr/0006-woocommerce.md) | Quais eventos da loja viram compras? |
 
 ## Domínio de vendas
 
@@ -248,3 +286,7 @@ Para configurar uma loja de teste própria em rede privada, use uma instalação
 O Compose atende ao desenvolvimento local. As chaves estáticas identificam permissões e não distinguem operadores. Antes de expor o serviço, use HTTPS, um servidor de aplicação adequado, build estático do frontend, identidade individual, credenciais com expiração e revogação, gestão de segredos e limitação de requisições. Configure backups e restauração testada, monitoramento, políticas de retenção e acesso aos dados pessoais.
 
 Restrinja a origem de acesso e omita query strings, cabeçalhos de autorização, assinaturas e corpos nos logs do servidor, proxy e loja. Os filtros por CPF e e-mail usam parâmetros HTTP. A validação local não cobre serviços intermediários externos. Referências de segurança da OWASP sobre [proteção de APIs](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html) e [armazenamento no navegador](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html).
+
+## Gerar o ZIP
+
+Em um clone Git, execute `make package` para gerar `purchase-analytics.zip` na raiz. O pacote contém os arquivos versionados no último commit, incluindo dependências declaradas e lockfiles. Alterações sem commit, o `.env` local da raiz, volumes, dependências instaladas e artefatos de build ficam de fora. Para conferir a entrega, extraia o ZIP em outro diretório e siga [Executar](#executar) com as portas livres.
